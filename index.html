@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>倒计时海报生成器 (v1.9 3D拟物立体版)</title>
+    <style>
+        :root {
+            --primary-color: #1890ff;
+            --primary-dark: #0050b3;
+            --bg-color: #f8fafc;
+            --panel-bg: #ffffff;
+            --text-color: #1e293b;
+            --border-color: #e2e8f0;
+            --poster-bg: #f5f5f7;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { background-color: var(--bg-color); color: var(--text-color); display: flex; height: 100vh; overflow: hidden; }
+
+        /* 左侧控制面板 */
+        .control-panel { width: 420px; background: var(--panel-bg); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; height: 100%; box-shadow: 4px 0 20px rgba(0,0,0,0.02); z-index: 10; }
+        .panel-header { padding: 24px; border-bottom: 1px solid var(--border-color); }
+        .panel-header h1 { font-size: 18px; font-weight: 600; color: #0f172a; }
+        .panel-body { flex: 1; overflow-y: auto; padding: 24px; }
+        .section { margin-bottom: 24px; border-bottom: 1px solid #f1f5f9; padding-bottom: 20px; }
+        .section:last-child { border-bottom: none; }
+        .section-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; color: #475569; display: flex; align-items: center; gap: 6px; }
+
+        /* 图像上传组件 */
+        .upload-box { border: 2px dashed var(--border-color); border-radius: 8px; padding: 14px; text-align: center; cursor: pointer; transition: all 0.2s; background: #fafafa; margin-bottom: 12px; }
+        .upload-box:hover { border-color: var(--primary-color); background: #f0f5ff; }
+        .upload-box p { font-size: 12px; color: #64748b; margin-top: 4px; }
+        
+        /* 滑块群组 */
+        .range-group { margin-top: 10px; background: #f8fafc; padding: 10px; border-radius: 6px; }
+        .range-label { display: flex; justify-content: space-between; font-size: 12px; color: #64748b; margin-bottom: 4px; }
+        input[type="range"] { width: 100%; height: 5px; background: #cbd5e1; border-radius: 5px; outline: none; }
+
+        /* 颜色选择器 */
+        .color-picker-group { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .color-btn { width: 36px; height: 36px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; transition: transform 0.1s; position: relative; }
+        .color-btn.active { border-color: #0f172a; transform: scale(1.05); }
+        .color-btn.active::after { content: '✓'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; font-size: 14px; font-weight: bold; }
+        .color-btn.light-btn.active::after { color: #000; }
+        .custom-color-input { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--border-color); cursor: pointer; padding: 0; background: none; }
+
+        /* 表单 */
+        .input-row { display: flex; gap: 10px; margin-bottom: 10px; }
+        input[type="text"], input[type="number"], select { width: 100%; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 6px; font-size: 14px; outline: none; }
+        input:focus, select:focus { border-color: var(--primary-color); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
+
+        /* 底部下载 */
+        .panel-footer { padding: 24px; border-top: 1px solid var(--border-color); background: #fff; }
+        .download-btn { width: 100%; background: var(--primary-color); color: white; border: none; padding: 14px; border-radius: 8px; font-size: 15px; font-weight: 500; cursor: pointer; display: flex; justify-content: center; align-items: center; gap: 8px; }
+        .download-btn:hover { background: #1d4ed8; }
+
+        /* 右侧工作区与画布 */
+        .preview-container { flex: 1; display: flex; justify-content: center; align-items: center; overflow: auto; padding: 40px; background-image: radial-gradient(#e2e8f0 1px, transparent 1px); background-size: 16px 16px; }
+        .poster-canvas-wrapper { width: 375px; height: 666px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.15); border-radius: 12px; overflow: hidden; background: #ffffff; position: relative; }
+        #poster { width: 100%; height: 100%; display: flex; flex-direction: column; position: relative; background: var(--poster-bg); transition: background 0.2s; user-select: none; }
+
+        /* 主图容器 */
+        .poster-header-container { width: 100%; height: 45%; position: relative; overflow: hidden; background: #cbd5e1; transition: height 0.2s; }
+        .poster-header-img-layer { width: 100%; height: 100%; background-size: cover; background-position: center; background-repeat: no-repeat; position: absolute; top: 0; left: 0; transform-origin: center center; cursor: move; transition: filter 0.1s; }
+        .img-placeholder-text { position: absolute; width: 100%; text-align: center; top: 50%; transform: translateY(-50%); color: #64748b; font-size: 13px; pointer-events: none; }
+        .brand-logo-container { position: absolute; top: 16px; left: 16px; background: rgba(255, 255, 255, 0.95); padding: 4px 8px; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); display: flex; align-items: center; justify-content: center; min-width: 60px; min-height: 24px; z-index: 5; pointer-events: none; }
+        .brand-logo-img { height: 20px; width: auto; display: block; }
+
+        /* ================= 💎 新增：深度拟物立体感倒计时区域 ============= */
+        .countdown-section { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; background: transparent; position: relative; z-index: 2; }
+        
+        /* 拟物底座外框：增加强烈的物理内陷内阴影效果 */
+        .flip-card-container { 
+            width: 85%; 
+            aspect-ratio: 1.18; 
+            background: linear-gradient(145deg, #e2e8f0, #ffffff);
+            border-radius: 20px; 
+            padding: 16px; 
+            box-shadow: 
+                inset 3px 3px 7px rgba(0, 0, 0, 0.08), 
+                inset -3px -3px 7px rgba(255, 255, 255, 0.8),
+                0 6px 20px rgba(0, 0, 0, 0.03); 
+            display: flex; 
+            flex-direction: column;
+            position: relative;
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .flip-card-container:hover {
+            transform: translateY(-4px) scale(1.02);
+        }
+
+        /* 实体挂钩顶部阴影装饰 */
+        .card-top-decoration { display: flex; justify-content: space-between; padding: 0 14px 10px 14px; }
+        .card-top-decoration span { 
+            width: 6px; 
+            height: 14px; 
+            background: linear-gradient(to bottom, #94a3b8, #cbd5e1); 
+            border-radius: 3px;
+            box-shadow: 0 3px 4px rgba(0,0,0,0.15), inset 1px 1px 1px rgba(255,255,255,0.5);
+        }
+
+        /* 核心3D层级悬浮双层日历卡片 */
+        .flip-card { 
+            flex: 1; 
+            background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+            border-radius: 14px; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: center; 
+            position: relative; 
+            color: white; 
+            /* 复合物理投影：一层环境软阴影 + 一层极重底边边缘档位投影 */
+            box-shadow: 
+                0 4px 0px var(--primary-dark),
+                0 12px 24px rgba(0, 0, 0, 0.25),
+                0 4px 10px rgba(0, 0, 0, 0.15),
+                inset 0 2px 4px rgba(255, 255, 255, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* 拟物物理裁切凹槽线 */
+        .flip-card::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 50%;
+            width: 100%;
+            height: 2px;
+            background: rgba(0, 0, 0, 0.18);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+            z-index: 3;
+        }
+
+        /* 悬浮小标签立体优化 */
+        .card-tag { 
+            position: absolute; 
+            top: 12px; 
+            left: 12px; 
+            background: rgba(255, 255, 255, 0.22); 
+            padding: 3px 10px; 
+            border-radius: 20px; 
+            font-size: 10px; 
+            font-weight: 600;
+            backdrop-filter: blur(6px); 
+            box-shadow: 0 2px 4px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255,255,255,0.3);
+            text-shadow: 0 1px 2px rgba(0,0,0,0.1);
+            letter-spacing: 0.5px;
+            z-index: 4;
+        }
+
+        /* 重力粗体立体字特效 */
+        .card-number { 
+            font-size: 78px; 
+            font-weight: 900; 
+            line-height: 1; 
+            margin-top: 6px;
+            z-index: 2;
+            /* 文字双层立体阴影，模拟实体雕刻质感 */
+            text-shadow: 
+                0 3px 0 rgba(0, 0, 0, 0.15),
+                0 6px 12px rgba(0, 0, 0, 0.2);
+            letter-spacing: -1px;
+        }
+
+        /* 单位文本立体微调 */
+        .card-unit { 
+            font-size: 16px; 
+            margin-top: 6px; 
+            font-weight: 700; 
+            opacity: 0.95; 
+            z-index: 2;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.15);
+            background: rgba(0, 0, 0, 0.08);
+            padding: 2px 12px;
+            border-radius: 12px;
+        }
+
+        /* 底部信息 */
+        .poster-footer { height: 90px; border-top: 1px dashed rgba(0,0,0,0.08); display: flex; align-items: center; justify-content: space-between; padding: 0 24px; background: transparent; position: relative; z-index: 2; }
+        .footer-text { font-size: 11px; color: #64748b; line-height: 1.5; }
+        .qrcode-preview { width: 54px; height: 54px; background: #e2e8f0; border-radius: 4px; background-size: cover; display: flex; align-items: center; justify-content: center; font-size: 8px; color: #94a3b8; border: 1px solid rgba(0,0,0,0.08); background-color: #fff; }
+        input[type="file"] { display: none; }
+        .drag-notice { font-size: 11px; color: #ff9900; background: #fff7e6; padding: 4px 8px; border-radius: 4px; margin-top: 6px; text-align: left; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+</head>
+<body>
+
+    <div class="control-panel">
+        <div class="panel-header">
+            <h1>倒计时海报生成器 <span style="font-size: 12px; color: var(--primary-color); font-weight: normal;">v1.9 立体视觉版</span></h1>
+        </div>
+        
+        <div class="panel-body">
+            <div class="section">
+                <div class="section-title">1. 主图高级自由调节</div>
+                <div class="upload-box" onclick="document.getElementById('logo-file').click()" style="padding: 8px; margin-bottom: 8px; background: #fffbeb; border-color: #fcd34d;">
+                    <p style="font-weight: 500; color: #b45309; font-size: 12px;">🦊 点击更新左上角 Logo</p>
+                </div>
+                <input type="file" id="logo-file" accept="image/*">
+
+                <div class="upload-box" onclick="document.getElementById('header-file').click()">
+                    <span style="font-size: 20px;">🖼️</span>
+                    <p style="font-weight: 500; color: #334155; font-size: 13px;">点击或拖拽上传海报主图</p>
+                </div>
+                <input type="file" id="header-file" accept="image/*">
+                
+                <div class="drag-notice">💡 提示：上传图片后，可以在右侧画面上<b>直接按住鼠标拖拽</b>来移动图片部分。</div>
+
+                <div class="range-group">
+                    <div class="range-label"><span>视窗显示高度比例</span><span id="height-val">45%</span></div>
+                    <input type="range" id="header-height" min="30" max="65" value="45">
+                </div>
+
+                <div class="range-group">
+                    <div class="range-label"><span>图片缩放倍率 (Scale)</span><span id="scale-val">1.0x</span></div>
+                    <input type="range" id="img-scale" min="10" max="30" value="10">
+                </div>
+
+                <div class="range-group">
+                    <div class="range-label"><span>主图模糊度 (Blur)</span><span id="blur-val">0px</span></div>
+                    <input type="range" id="img-blur" min="0" max="15" value="0">
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">2. 倒计时核心文本</div>
+                <input type="text" id="input-tag" value="倒计时" style="margin-bottom: 10px;">
+                <div class="input-row">
+                    <input type="number" id="input-num" value="1" min="1" max="999">
+                    <select id="input-unit">
+                        <option value="小时">小时</option>
+                        <option value="天">天</option>
+                        <option value="分钟">分钟</option>
+                        <option value="秒">秒</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">3. 核心卡片颜色 (自适应3D阴影)</div>
+                <div class="color-picker-group">
+                    <button class="color-btn theme-btn active" style="background: #1890ff;" data-color="#1890ff"></button>
+                    <button class="color-btn theme-btn" style="background: #ff4d4f;" data-color="#ff4d4f"></button>
+                    <button class="color-btn theme-btn" style="background: #ff9c6e;" data-color="#ff9c6e"></button>
+                    <button class="color-btn theme-btn" style="background: #52c41a;" data-color="#52c41a"></button>
+                    <button class="color-btn theme-btn" style="background: #722ed1;" data-color="#722ed1"></button>
+                    <input type="color" id="custom-color" class="custom-color-input" value="#1890ff">
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">4. 海报整体背景色</div>
+                <div class="color-picker-group">
+                    <button class="color-btn bg-preset-btn active light-btn" style="background: #f5f5f7; border: 1px solid #cbd5e1;" data-color="#f5f5f7"></button>
+                    <button class="color-btn bg-preset-btn light-btn" style="background: #ffffff; border: 1px solid #cbd5e1;" data-color="#ffffff"></button>
+                    <button class="color-btn bg-preset-btn light-btn" style="background: #e4e4e7; border: 1px solid #cbd5e1;" data-color="#e4e4e7"></button>
+                    <input type="color" id="custom-bg-color" class="custom-color-input" value="#f5f5f7">
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">5. 底部信息与二维码</div>
+                <input type="text" id="input-footer-text" value="火花思维 · 快乐学习<br>长按识别二维码参与活动" style="margin-bottom: 10px;">
+                <div class="upload-box" onclick="document.getElementById('qr-file').click()" style="padding: 12px;">
+                    <p style="font-size: 13px; color: #334155;">📱 点击上传营销二维码</p>
+                </div>
+                <input type="file" id="qr-file" accept="image/*">
+            </div>
+        </div>
+
+        <div class="panel-footer">
+            <button class="download-btn" id="download-btn">📥 下载超清海报 (1080x1920)</button>
+        </div>
+    </div>
+
+    <div class="preview-container">
+        <div class="poster-canvas-wrapper">
+            <div id="poster">
+                <div class="poster-header-container" id="p-header-container">
+                    <div class="brand-logo-container">
+                        <img id="p-logo" class="brand-logo-img" src="logo.png" alt="Logo">
+                    </div>
+                    <div class="poster-header-img-layer" id="p-header-layer"></div>
+                    <div class="img-placeholder-text" id="upload-tip">未上传主图 (支持任意拖拽位移)</div>
+                </div>
+
+                <div class="countdown-section">
+                    <div class="flip-card-container">
+                        <div class="card-top-decoration"><span></span><span></span><span></span><span></span></div>
+                        <div class="flip-card" id="p-card-theme">
+                            <span class="card-tag" id="p-tag">倒计时</span>
+                            <span class="card-number" id="p-num">1</span>
+                            <span class="card-unit" id="p-unit">小时</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="poster-footer">
+                    <div class="footer-text" id="p-footer-text">火花思维 · 快乐学习<br>长按识别二维码参与活动</div>
+                    <div class="qrcode-preview" id="p-qr-bg">二维码</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const logoFile = document.getElementById('logo-file');
+        const headerFile = document.getElementById('header-file');
+        const qrFile = document.getElementById('qr-file');
+        
+        const headerHeight = document.getElementById('header-height');
+        const imgScale = document.getElementById('img-scale');
+        const imgBlur = document.getElementById('img-blur');
+        
+        const heightVal = document.getElementById('height-val');
+        const scaleVal = document.getElementById('scale-val');
+        const blurVal = document.getElementById('blur-val');
+        
+        const pHeaderContainer = document.getElementById('p-header-container');
+        const pHeaderLayer = document.getElementById('p-header-layer');
+        const uploadTip = document.getElementById('upload-tip');
+        const pLogo = document.getElementById('p-logo');
+        
+        const inputTag = document.getElementById('input-tag');
+        const inputNum = document.getElementById('input-num');
+        const inputUnit = document.getElementById('input-unit');
+        const pTag = document.getElementById('p-tag');
+        const pNum = document.getElementById('p-num');
+        const pUnit = document.getElementById('p-unit');
+
+        const themeBtns = document.querySelectorAll('.theme-btn');
+        const bgPresetBtns = document.querySelectorAll('.bg-preset-btn');
+        const customColor = document.getElementById('custom-color');
+        const customBgColor = document.getElementById('custom-bg-color');
+        const pCardTheme = document.getElementById('p-card-theme');
+        const posterEl = document.getElementById('poster');
+
+        const inputFooterText = document.getElementById('input-footer-text');
+        const pFooterText = document.getElementById('p-footer-text');
+        const pQrBg = document.getElementById('p-qr-bg');
+        const downloadBtn = document.getElementById('download-btn');
+
+        let isDragging = false;
+        let startX = 0, startY = 0;
+        let currentX = 0, currentY = 0;
+        let scaleFactor = 1;
+
+        inputTag.addEventListener('input', () => pTag.innerText = inputTag.value || '倒计时');
+        inputNum.addEventListener('input', () => pNum.innerText = inputNum.value || '0');
+        inputUnit.addEventListener('change', () => pUnit.innerText = inputUnit.value);
+        inputFooterText.addEventListener('input', () => pFooterText.innerHTML = inputFooterText.value || '');
+
+        headerHeight.addEventListener('input', (e) => {
+            const val = e.target.value + '%';
+            heightVal.innerText = val;
+            pHeaderContainer.style.height = val;
+        });
+
+        imgScale.addEventListener('input', (e) => {
+            scaleFactor = e.target.value / 10;
+            scaleVal.innerText = scaleFactor.toFixed(1) + 'x';
+            updateTransform();
+        });
+
+        imgBlur.addEventListener('input', (e) => {
+            const val = e.target.value + 'px';
+            blurVal.innerText = val;
+            pHeaderLayer.style.filter = `blur(${val})`;
+        });
+
+        function updateTransform() {
+            pHeaderLayer.style.transform = `translate(${currentX}px, ${currentY}px) scale(${scaleFactor})`;
+        }
+
+        pHeaderLayer.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            startX = e.clientX - currentX;
+            startY = e.clientY - currentY;
+            pHeaderLayer.style.transition = 'none';
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            currentX = e.clientX - startX;
+            currentY = e.clientY - startY;
+            updateTransform();
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (isDragging) {
+                isDragging = false;
+                pHeaderLayer.style.transition = 'filter 0.1s';
+            }
+        });
+
+        function bindFileToTarget(fileInput, callback) {
+            fileInput.addEventListener('change', function() {
+                const file = this.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = function(e) { callback(e.target.result); }
+                    reader.readAsDataURL(file);
+                }
+            });
+        }
+
+        bindFileToTarget(logoFile, (src) => { pLogo.src = src; });
+        bindFileToTarget(headerFile, (src) => { 
+            pHeaderLayer.style.backgroundImage = `url(${src})`; 
+            uploadTip.style.display = 'none';
+            currentX = 0; currentY = 0; scaleFactor = 1;
+            imgScale.value = 10; scaleVal.innerText = '1.0x';
+            updateTransform();
+        });
+        bindFileToTarget(qrFile, (src) => { pQrBg.style.backgroundImage = `url(${src})`; pQrBg.innerText = ''; });
+
+        // 核心卡片主题色逻辑（动态计算3D厚度暗部颜色）
+        function updateThemeColor(color) {
+            // 将主色设为渐变色起点，自动降低亮度产生3D暗部作为终点
+            pCardTheme.style.background = `linear-gradient(135deg, ${color} 0%, rgba(0,0,0,0.15) 100%), ${color}`;
+            // 动态修改3D下底边的厚度色彩投影
+            pCardTheme.style.boxShadow = `0 5px 0px rgba(0,0,0,0.25), 0 12px 24px rgba(0, 0, 0, 0.2), 0 4px 10px rgba(0, 0, 0, 0.15), inset 0 2px 4px rgba(255, 255, 255, 0.4)`;
+            document.documentElement.style.setProperty('--primary-color', color);
+        }
+
+        themeBtns.forEach(btn => {
+            btn.addEventListener('click', function() {
+                themeBtns.forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                updateThemeColor(this.dataset.color);
+            });
+        });
+
+        customColor.addEventListener('input', function() {
+            themeBtns.forEach(b => b.classList.remove('active'));
+            updateThemeColor(this.value);
+        });
+
+        function updatePosterBg(color) {
+            document.documentElement.style.setProperty('--poster-bg', color);
+        }
+
+        bgPresetBtns.forEach(btn => {
+            btn.addEventListener('click', function() {
+                bgPresetBtns.forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                updatePosterBg(this.dataset.color);
+                customBgColor.value = this.dataset.color;
+            });
+        });
+
+        customBgColor.addEventListener('input', function() {
+            bgPresetBtns.forEach(b => b.classList.remove('active'));
+            updatePosterBg(this.value);
+        });
+
+    // 下载渲染核心代码
+downloadBtn.addEventListener('click', () => {
+    downloadBtn.innerText = '⏳ 正在超清渲染中...';
+    
+    // 强制设置一个高比例的缩放，解决马赛克
+    const scale = window.devicePixelRatio > 2 ? 3 : 2; 
+
+    html2canvas(posterEl, {
+        useCORS: true,           // 解决跨域图片加载问题
+        scale: scale,            // 🌟 核心：强制放大渲染，消除模糊
+        dpi: 300,                // 🌟 核心：设置打印级 DPI
+        logging: false,
+        backgroundColor: null,
+        width: posterEl.offsetWidth,
+        height: posterEl.offsetHeight,
+        // 添加以下两行防止模糊的属性
+        allowTaint: true,
+        foreignObjectRendering: true 
+    }).then(canvas => {
+        const link = document.createElement('a');
+        link.download = `倒计时海报_${pNum.innerText}${pUnit.innerText}.png`;
+        link.href = canvas.toDataURL('image/png', 1.0); // 1.0 保证最高图片质量
+        link.click();
+        downloadBtn.innerText = '📥 下载超清海报 (1080x1920)';
+    }).catch(err => {
+        console.error(err);
+        alert('渲染失败，请确保主图已上传且未被遮挡');
+        downloadBtn.innerText = '📥 下载超清海报 (1080x1920)';
+    });
+});
